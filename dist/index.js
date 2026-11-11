@@ -241,7 +241,7 @@ const DownloadAttachmentSchema = z.object({
     messageId: z.string().describe("ID of the email message containing the attachment"),
     attachmentId: z.string().describe("ID of the attachment to download"),
     filename: z.string().optional().describe("Filename to save the attachment as (if not provided, uses original filename)"),
-    savePath: z.string().optional().describe("Directory path to save the attachment (defaults to current directory)"),
+    savePath: z.string().optional().describe("Directory path to save the attachment (defaults to $TMPDIR/gmail-attachments)"),
 });
 // Main function
 async function main() {
@@ -516,7 +516,11 @@ async function main() {
                     const subject = headers.find(h => h.name?.toLowerCase() === 'subject')?.value || '';
                     const from = headers.find(h => h.name?.toLowerCase() === 'from')?.value || '';
                     const to = headers.find(h => h.name?.toLowerCase() === 'to')?.value || '';
+                    const cc = headers.find(h => h.name?.toLowerCase() === 'cc')?.value || '';
+                    const replyTo = headers.find(h => h.name?.toLowerCase() === 'reply-to')?.value || '';
                     const date = headers.find(h => h.name?.toLowerCase() === 'date')?.value || '';
+                    // RFC 5322 Message-ID: pass it as `inReplyTo` (with `threadId`) to reply in-thread.
+                    const rfcMessageId = headers.find(h => h.name?.toLowerCase() === 'message-id')?.value || '';
                     const threadId = response.data.threadId || '';
                     // Extract email content using the recursive function
                     const { text, html } = extractEmailContent(response.data.payload || {});
@@ -553,7 +557,12 @@ async function main() {
                         content: [
                             {
                                 type: "text",
-                                text: `Thread ID: ${threadId}\nSubject: ${subject}\nFrom: ${from}\nTo: ${to}\nDate: ${date}\n\n${contentTypeNote}${body}${attachmentInfo}`,
+                                text: `Thread ID: ${threadId}\n` +
+                                    (rfcMessageId ? `Message-ID: ${rfcMessageId}\n` : '') +
+                                    `Subject: ${subject}\nFrom: ${from}\nTo: ${to}\n` +
+                                    (cc ? `Cc: ${cc}\n` : '') +
+                                    (replyTo ? `Reply-To: ${replyTo}\n` : '') +
+                                    `Date: ${date}\n\n${contentTypeNote}${body}${attachmentInfo}`,
                             },
                         ],
                     };
@@ -942,7 +951,10 @@ async function main() {
                         const data = attachmentResponse.data.data;
                         const buffer = Buffer.from(data, 'base64url');
                         // Determine save path and filename
-                        const savePath = validatedArgs.savePath || process.cwd();
+                        // Default to $TMPDIR/gmail-attachments: the server's cwd is wherever its
+                        // host launched it, which is never where the caller looks.
+                        const savePath = validatedArgs.savePath ||
+                            path.join(process.env.TMPDIR || os.tmpdir(), 'gmail-attachments');
                         let filename = validatedArgs.filename;
                         if (!filename) {
                             // Get original filename from message if not provided
