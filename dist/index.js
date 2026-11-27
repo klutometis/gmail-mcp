@@ -145,7 +145,16 @@ const SendEmailSchema = z.object({
     bcc: z.array(z.string()).optional().describe("List of BCC recipients"),
     threadId: z.string().optional().describe("Thread ID to reply to"),
     inReplyTo: z.string().optional().describe("Message ID being replied to"),
-    attachments: z.array(z.string()).optional().describe("List of file paths to attach to the email"),
+    attachments: z.array(z.union([
+        z.string(),
+        z.object({
+            url: z.string().optional().describe("https URL this server fetches the file from (e.g. a presigned R2/S3 link)"),
+            path: z.string().optional().describe("Path to the file on the mail server's own machine"),
+            content: z.string().optional().describe("The file's bytes, base64-encoded (a data: URL also works); requires `filename`"),
+            filename: z.string().optional().describe("Attachment filename (defaults to the URL's or path's basename)"),
+            mimeType: z.string().optional().describe("MIME type (defaults to the server's Content-Type, or a guess from the filename)"),
+        }),
+    ])).optional().describe("Files to attach. Each is an https URL the server fetches, a path on the mail server's own machine (which is not the caller's when the server is hosted), or an object {url | path | content (base64), filename?, mimeType?}. Total at most 25 MB."),
 });
 const ReadEmailSchema = z.object({
     messageId: z.string().describe("ID of the email message to retrieve"),
@@ -1003,6 +1012,7 @@ async function main() {
                                     text: `Failed to download attachment: ${error.message}`,
                                 },
                             ],
+                            isError: true,
                         };
                     }
                 }
@@ -1018,6 +1028,7 @@ async function main() {
                         text: `Error: ${error.message}`,
                     },
                 ],
+                isError: true,
             };
         }
     });

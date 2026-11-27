@@ -1,7 +1,6 @@
-import fs from 'fs';
-import path from 'path';
 import nodemailer from 'nodemailer';
 import { compileMarkdownEmail } from './markdown.js';
+import { resolveAttachments } from './attachments.js';
 
 /**
  * Helper function to encode email headers containing non-ASCII characters
@@ -134,20 +133,13 @@ export async function createEmailWithNodemailer(validatedArgs: any): Promise<str
         buffer: true
     });
 
-    // Prepare attachments for nodemailer
-    const attachments = [];
-    for (const filePath of args.attachments) {
-        if (!fs.existsSync(filePath)) {
-            throw new Error(`File does not exist: ${filePath}`);
-        }
-
-        const fileName = path.basename(filePath);
-
-        attachments.push({
-            filename: fileName,
-            path: filePath
-        });
-    }
+    // Resolve each attachment (URL, local path or base64) to bytes up front,
+    // so a bad one fails the call before anything is sent.
+    const attachments = (await resolveAttachments(args.attachments)).map(a => ({
+        filename: a.filename,
+        content: a.content,
+        ...(a.contentType && { contentType: a.contentType }),
+    }));
 
     const mailOptions = {
         from: 'me', // Gmail API will replace this with the authenticated user

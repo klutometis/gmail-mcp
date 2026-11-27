@@ -206,12 +206,31 @@ Basic Email:
   "subject": "Project Files",
   "body": "Hi,\n\nPlease find the project files attached.\n\nBest regards",
   "attachments": [
-    "/path/to/document.pdf",
+    "https://example.com/files/document.pdf",
     "/path/to/spreadsheet.xlsx",
-    "/path/to/presentation.pptx"
+    { "content": "SGVsbG8sIHdvcmxkIQo=", "filename": "hello.txt" },
+    { "url": "https://example.com/blob?id=42", "filename": "deck.pptx" }
   ]
 }
 ```
+
+Each attachment is one of:
+
+- an **https URL**, which the server fetches. Use this when the server is
+  hosted (behind an MCP gateway, say) and the file is on another machine:
+  stage the file somewhere with a short-lived link (an S3/R2 presigned URL)
+  and pass that. The filename comes from the response's
+  `Content-Disposition`, else the URL's last path segment.
+- a **path on the server's own machine** — not the caller's, when the two
+  differ.
+- an **object** `{url | path | content, filename?, mimeType?}`, where
+  `content` is base64 (a `data:` URL works too) and needs a `filename`.
+
+Attachments total at most 25 MB (Gmail's limit). URLs must be https and
+resolve to a public address, so a message cannot be used to read the
+server's private network; origins listed in `GMAIL_ATTACHMENT_URL_ALLOWLIST`
+(comma-separated, e.g. `http://127.0.0.1:3100`) are exempt. A failed call
+returns `isError: true`.
 
 HTML Email Example:
 ```json
